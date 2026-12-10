@@ -26,15 +26,16 @@ The placeholder above is illustrative. Obtain the actual URL from your local cal
 
 ## OpenMausBot setup
 
-Use the command as the automation's check script:
+Use the adapter as the automation's script:
 
 ```sh
-/absolute/path/to/.venv/bin/python /absolute/path/to/check_pickup.py --url-file "$HOME/.config/gelber-sack/calendar-url.txt"
+/absolute/path/to/.venv/bin/python /absolute/path/to/automation.py --url-file "$HOME/.config/gelber-sack/calendar-url.txt"
 ```
 
 Schedule it daily at **18:00 Europe/Berlin** as an example. The process contract is:
 
-- Pickup tomorrow: stdout is exactly `{"pickup_date":"YYYY-MM-DD","waste_type":"Gelber Sack"}`. Wake the assistant only for this result.
+- The adapter runs `check_pickup.py` and validates its JSON fields and tomorrow's date.
+- Pickup tomorrow: stdout contains a single `{"send":{"prompt":"..."}}` object with the fixed reminder prompt. The assistant wakes only for this result.
 - No pickup tomorrow: empty stdout, exit 0. Do not wake the assistant.
 - Feed or parsing error: exit nonzero and write a short diagnostic to stderr. Do not send a reminder; surface the failed check for repair.
 
@@ -45,12 +46,12 @@ For a hit, use the fixed reminder text `Morgen (<DD.MM.YYYY>) wird der Gelbe Sac
 The checked-in fixture is synthetic. Run the three paths without network access:
 
 ```sh
-python check_pickup.py --feed-file fixtures/pickup.ics --date 2027-01-02
-python check_pickup.py --feed-file fixtures/pickup.ics --date 2027-01-03
-python check_pickup.py --feed-file fixtures/does-not-exist.ics --date 2027-01-02
+python automation.py --feed-file fixtures/pickup.ics --date 2027-01-02
+python automation.py --feed-file fixtures/pickup.ics --date 2027-01-03
+python automation.py --feed-file fixtures/does-not-exist.ics --date 2027-01-02
 ```
 
-Expected: hit emits the JSON object and exits 0; idle emits nothing and exits 0; error emits a diagnostic to stderr and exits 2.
+Expected: hit emits the `send` object and exits 0; idle emits nothing and exits 0; error emits a diagnostic to stderr and exits 2.
 
 ## Privacy
 
