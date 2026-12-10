@@ -1,7 +1,8 @@
 *.secret
 *.ics
-!gelber-sack-pickup/fixtures/pickup.ics
+!aws-stuttgart-abholtermine/fixtures/pickups.ics
 calendar-url.txt
+feed-url.txt
 *.sqlite3
 __pycache__/
 .venv/

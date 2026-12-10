@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Print one JSON pickup result for tomorrow, or nothing when there is no pickup."""
+"""Print structured facts for a selected Stuttgart waste collection, if one is due tomorrow."""
 
 import argparse
 from datetime import date, datetime, timedelta
 import json
 from pathlib import Path
-import re
 import sys
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -18,7 +17,6 @@ BERLIN = ZoneInfo("Europe/Berlin")
 ALLOWED_HOST = "service.stuttgart.de"
 ALLOWED_PATH = "/lhs-services/aws/"
 MAX_BYTES = 2 * 1024 * 1024
-YELLOW_BAG = re.compile(r"gelber sack\b", re.IGNORECASE)
 
 
 class CheckError(Exception):
@@ -65,7 +63,16 @@ def read_feed(url_file: Path | None, feed_file: Path | None) -> bytes:
     return payload
 
 
-def pickup_dates(payload: bytes) -> set[date]:
+def summary_matches(summary: str, waste_type: str) -> bool:
+    normalized_summary = " ".join(summary.split())
+    normalized_type = " ".join(waste_type.split())
+    if normalized_summary[:len(normalized_type)].casefold() != normalized_type.casefold():
+        return False
+    return (len(normalized_summary) == len(normalized_type)
+            or normalized_summary[len(normalized_type)] in " \t:-(–")
+
+
+def pickup_dates(payload: bytes, waste_type: str) -> set[date]:
     try:
         calendar = Calendar.from_ical(payload)
         if calendar.name != "VCALENDAR" or calendar.get("VERSION") != "2.0":
@@ -84,7 +91,7 @@ def pickup_dates(payload: bytes) -> set[date]:
                 start = (start.astimezone(BERLIN) if start.tzinfo else start).date()
             if not isinstance(start, date):
                 raise ValueError
-            if YELLOW_BAG.match(" ".join(summary.split())) and str(event.get("STATUS", "")).upper() != "CANCELLED":
+            if summary_matches(summary, waste_type) and str(event.get("STATUS", "")).upper() != "CANCELLED":
                 dates.add(start)
     except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
         raise CheckError("Ungültiges oder nicht unterstütztes AWS-iCal-Format") from None
@@ -96,16 +103,21 @@ def main() -> int:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--url-file", type=Path, help="Lokale Datei mit der AWS-iCal-URL")
     source.add_argument("--feed-file", type=Path, help="Lokale iCal-Datei (offline-Prüfung)")
+    parser.add_argument("--waste-type", required=True, help="Abfallart wie im AWS-Abfallkalender, z. B. Restabfall oder Bioabfall")
     parser.add_argument("--date", type=date.fromisoformat, help="Prüfdatum (Standard: morgen in Europe/Berlin)")
     args = parser.parse_args()
+    waste_type = " ".join(args.waste_type.split())
+    if (not waste_type or len(waste_type) > 80
+            or any(ord(char) < 32 or ord(char) == 127 for char in args.waste_type)):
+        parser.error("--waste-type must be 1-80 printable characters")
     target = args.date or (datetime.now(BERLIN).date() + timedelta(days=1))
     try:
-        matching = target in pickup_dates(read_feed(args.url_file, args.feed_file))
+        matching = target in pickup_dates(read_feed(args.url_file, args.feed_file), waste_type)
     except CheckError as exc:
-        print(f"Gelber Sack: {exc}", file=sys.stderr)
+        print(f"AWS-Abholtermine: {exc}", file=sys.stderr)
         return 2
     if matching:
-        print(json.dumps({"pickup_date": target.isoformat(), "waste_type": "Gelber Sack"}, ensure_ascii=False))
+        print(json.dumps({"pickup_date": target.isoformat(), "waste_type": waste_type}, ensure_ascii=False))
     return 0
 
 
