@@ -1,0 +1,7 @@
+*.secret
+*.ics.local
+calendar-url.txt
+*.sqlite3
+__pycache__/
+.venv/
+*.pyc
