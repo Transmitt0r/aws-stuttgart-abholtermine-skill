@@ -1,7 +1,9 @@
 *.secret
-*.ics.local
+*.ics
+!gelber-sack-pickup/fixtures/pickup.ics
 calendar-url.txt
 *.sqlite3
 __pycache__/
 .venv/
 *.pyc
+.env
